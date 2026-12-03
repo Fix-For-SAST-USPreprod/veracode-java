@@ -29,7 +29,7 @@ If you don't already have Docker this is a prerequisite.
 
 Navigate to: `http://127.0.0.1:8080`.
 
-## Exploitation Demos
+## Exploitation Demos..
 
 See the [DEMO_NOTES](DEMO_NOTES.md) file for information on using this application with the various Veracode scan types.
 
