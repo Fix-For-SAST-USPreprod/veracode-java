@@ -1,10 +1,11 @@
 package com.veracode.verademo.commands;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 
 import org.apache.log4j.LogManager;
 import org.apache.log4j.Logger;
@@ -36,22 +37,49 @@ public class RemoveAccountCommand implements BlabberCommand {
 			action.setString(2, blabberUsername);
 			action.execute();
 
-			sqlQuery = "SELECT blab_name FROM users WHERE username = '" + blabberUsername + "'";
-			Statement sqlStatement = connect.createStatement();
-			logger.info(sqlQuery);
-			ResultSet result = sqlStatement.executeQuery(sqlQuery);
-			result.next();
+			// Sanitize username for logging
+			String safeUsername = "";
+			try {
+				safeUsername = URLEncoder.encode(blabberUsername, "UTF-8");
+			} catch (UnsupportedEncodingException e) {
+				safeUsername = "";
+			}
 
-			/* START EXAMPLE VULNERABILITY */
-			String event = "Removed account for blabber " + result.getString(1);
-			sqlQuery = "INSERT INTO users_history (blabber, event) VALUES ('" + blabberUsername + "', '" + event + "')";
-			logger.info(sqlQuery);
-			sqlStatement.execute(sqlQuery);
+			sqlQuery = "SELECT blab_name FROM users WHERE username = ?";
+			try (PreparedStatement selectStmt = connect.prepareStatement(sqlQuery)) {
+				logger.info("Executing query for user: " + safeUsername);
+				selectStmt.setString(1, blabberUsername);
+				try (ResultSet result = selectStmt.executeQuery()) {
+					result.next();
 
-			sqlQuery = "DELETE FROM users WHERE username = '" + blabberUsername + "'";
-			logger.info(sqlQuery);
-			sqlStatement.execute(sqlQuery);
-			/* END EXAMPLE VULNERABILITY */
+					/* START EXAMPLE VULNERABILITY */
+					String event = "Removed account for blabber " + result.getString(1);
+
+					// Sanitize event for logging
+					String safeEvent = "";
+					try {
+						safeEvent = URLEncoder.encode(event, "UTF-8");
+					} catch (UnsupportedEncodingException e) {
+						safeEvent = "";
+					}
+
+					sqlQuery = "INSERT INTO users_history (blabber, event) VALUES (?, ?)";
+					try (PreparedStatement insertStmt = connect.prepareStatement(sqlQuery)) {
+						logger.info("Inserting history for user: " + safeUsername + " event: " + safeEvent);
+						insertStmt.setString(1, blabberUsername);
+						insertStmt.setString(2, event);
+						insertStmt.execute();
+					}
+
+					sqlQuery = "DELETE FROM users WHERE username = ?";
+					try (PreparedStatement deleteStmt = connect.prepareStatement(sqlQuery)) {
+						logger.info("Deleting user: " + safeUsername);
+						deleteStmt.setString(1, blabberUsername);
+						deleteStmt.execute();
+					}
+					/* END EXAMPLE VULNERABILITY */
+				}
+			}
 
 		} catch (SQLException e) {
 			e.printStackTrace();
