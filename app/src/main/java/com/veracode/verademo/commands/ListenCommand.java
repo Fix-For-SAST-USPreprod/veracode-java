@@ -1,5 +1,7 @@
 package com.veracode.verademo.commands;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -34,18 +36,36 @@ public class ListenCommand implements BlabberCommand {
 			action.setString(2, username);
 			action.execute();
 
-			sqlQuery = "SELECT blab_name FROM users WHERE username = '" + blabberUsername + "'";
-			Statement sqlStatement = connect.createStatement();
-			logger.info(sqlQuery);
-			ResultSet result = sqlStatement.executeQuery(sqlQuery);
-			result.next();
+			// Use PreparedStatement to prevent SQL injection
+			sqlQuery = "SELECT blab_name FROM users WHERE username = ?";
+			// Sanitize for log injection
+			try {
+				logger.info("Query: " + URLEncoder.encode(sqlQuery, "UTF-8") + " with username: " + URLEncoder.encode(blabberUsername, "UTF-8"));
+			} catch (UnsupportedEncodingException e1) {
+				logger.info("Query: [encoding error]");
+			}
+			try (PreparedStatement sqlStatement = connect.prepareStatement(sqlQuery)) {
+				sqlStatement.setString(1, blabberUsername);
+				try (ResultSet result = sqlStatement.executeQuery()) {
+					result.next();
 
-			/* START EXAMPLE VULNERABILITY */
-			String event = username + " started listening to " + blabberUsername + " (" + result.getString(1) + ")";
-			sqlQuery = "INSERT INTO users_history (blabber, event) VALUES (\"" + username + "\", \"" + event + "\")";
-			logger.info(sqlQuery);
-			sqlStatement.execute(sqlQuery);
-			/* END EXAMPLE VULNERABILITY */
+					/* START EXAMPLE VULNERABILITY */
+					String event = username + " started listening to " + blabberUsername + " (" + result.getString(1) + ")";
+					sqlQuery = "INSERT INTO users_history (blabber, event) VALUES (?, ?)";
+					// Sanitize for log injection
+					try {
+						logger.info("Query: " + URLEncoder.encode(sqlQuery, "UTF-8"));
+					} catch (UnsupportedEncodingException e1) {
+						logger.info("Query: [encoding error]");
+					}
+					try (PreparedStatement historyStatement = connect.prepareStatement(sqlQuery)) {
+						historyStatement.setString(1, username);
+						historyStatement.setString(2, event);
+						historyStatement.execute();
+					}
+					/* END EXAMPLE VULNERABILITY */
+				}
+			}
 		} catch (SQLException e) {
 			// TODO Auto-generated catch block
 			e.printStackTrace();
